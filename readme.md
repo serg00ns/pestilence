@@ -7,7 +7,3 @@ a : signature check
 b : infection patch anti debug
 
 
-
-
-
-
