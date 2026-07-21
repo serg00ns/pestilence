@@ -1,5 +1,5 @@
 NAME=pestilence
-SRCS= main.c
+SRCS= main.c folders.c errors.c
 OBJS= $(SRCS:.c=.o)
 CC = gcc
 
