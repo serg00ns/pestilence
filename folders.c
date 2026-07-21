@@ -43,6 +43,7 @@ t_folder *open_folder(char *path)
 	t_folder *folder;
 
 	folder = calloc(sizeof(t_folder), 1);
+	folder->path = strdup(path);
 	folder->f_index = 0;
     get_names(path, &folder->f_names, &folder->f_size);
 	return folder;
@@ -51,12 +52,22 @@ t_folder *open_folder(char *path)
 
 FILE *next_file_in_folder(t_folder *f)
 {
-	return (FILE *)0;	
+	FILE	*f;
+	char	fpath[256];
+
+	sprintf(fpath, "%s/%s", f->path, f->f_names[f->f_index]);
+	f = fopen(fpath, "r+");
+	f->f_index++;
+	return f;
 }
 
 FILE *get_file_in_folder(t_folder *f, int index)
 {
-	return (FILE *)0;
+	FILE	*f;
+	char	fpath[256];
+
+	sprintf(fpath, "%s/%s", f->path, f->f_names[index]);
+	f = fopen(fpath, "r+");
+	f->f_index++;
+	return f;
 }
-
-

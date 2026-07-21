@@ -13,6 +13,7 @@
 
 typedef struct	s_folder
 {
+	char	*f_path;
 	char	**f_names;
 	size_t	f_size;
 	size_t	f_index;
