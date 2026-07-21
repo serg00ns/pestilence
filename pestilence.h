@@ -27,6 +27,8 @@ void get_names(char *path, char ***fnames, size_t *size);
 
 t_folder *open_folder(char *path);
 
+FILE *next_file_in_folder(t_folder *f);
+FILE *get_file_in_folder(t_folder *f, int index);
+
+
 #endif
-
-

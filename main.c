@@ -4,10 +4,10 @@ int main()
 {
 
 	t_folder *folder = open_folder(".");
-
-	for (size_t i = 0; i < folder->f_size; i++)
+	FILE *fp;
+	for (;fp = next_file_in_folder(folder);)
 	{
-		printf("%s\n", folder->f_names[i]);
+			printf("%d\n", fp->_fileno);
 	}
 	return 0;
 }
