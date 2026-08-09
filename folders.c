@@ -1,77 +1,104 @@
 #include "pestilence.h"
 
-static void append(char ***fnames, size_t *size, char *str)
-{
-	size_t	i;
-	char	**nw;
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
-	nw  = malloc((*size + 1) * sizeof(char *));
-	ps_error(nw == NULL, NOALLOC);
-	i = 0;
-	while(i < *size)
+static int	is_dot_entry(const char *name)
+{
+	return (strcmp(name, ".") == 0 || strcmp(name, "..") == 0);
+}
+
+static int	entry_disappeared(void)
+{
+	return (errno == ENOENT || errno == ELOOP);
+}
+
+static int	visit_entry(int directory_fd, const char *name,
+		t_file_visitor visitor, void *context)
+{
+	struct stat	before_open;
+	struct stat	after_open;
+	int			file_fd;
+	int			status;
+
+	do
 	{
-		nw[i] = (*fnames)[i];
-		i++;
-	}
-	nw[i] = str;
-	(*size)++;
-	free(*fnames);
-	*fnames = nw;
-}
-
-
-void get_names(char *path, char ***fnames, size_t *size)
-{
-	DIR				*folder;
-	struct dirent	*one;
-
-	folder = opendir(path);
-	ps_error(folder == NULL, NOFOLDER);
-
-	one = NULL;
-	while ((one = readdir(folder)) != NULL)
+		status = fstatat(directory_fd, name, &before_open,
+				AT_SYMLINK_NOFOLLOW);
+	} while (status == -1 && errno == EINTR);
+	if (status == -1)
 	{
-		if (strncmp(one->d_name, ".", 1) == 0)
-			continue;
-		append(fnames, size, strdup(one->d_name));
+		if (entry_disappeared())
+			return (0);
+		return (-1);
 	}
-	
+	if (!S_ISREG(before_open.st_mode))
+		return (0);
+	do
+	{
+		file_fd = openat(directory_fd, name, O_RDONLY | O_NONBLOCK
+				| O_CLOEXEC | O_NOFOLLOW);
+	} while (file_fd == -1 && errno == EINTR);
+	if (file_fd == -1)
+	{
+		if (entry_disappeared())
+			return (0);
+		return (-1);
+	}
+	do
+	{
+		status = fstat(file_fd, &after_open);
+	} while (status == -1 && errno == EINTR);
+	if (status == 0 && S_ISREG(after_open.st_mode))
+		status = visitor(file_fd, name, context);
+	if (close(file_fd) == -1)
+		status = -1;
+	return (status);
 }
 
-t_folder *open_folder(char *path)
+int	scan_regular_files(const char *path, t_file_visitor visitor,
+		void *context)
 {
-	t_folder *folder;
+	struct dirent	*entry;
+	DIR				*directory;
+	int				directory_fd;
+	int				status;
 
-	folder = calloc(sizeof(t_folder), 1);
-	folder->f_path = strdup(path);
-	folder->f_index = 0;
-    get_names(path, &folder->f_names, &folder->f_size);
-	return folder;
-
-}
-
-FILE *next_file_in_folder(t_folder *f)
-{
-	FILE	*fp;
-	char	fpath[256];
-
-	if (f->f_index >= f->f_size)
-		return NULL;
-	sprintf(fpath, "%s/%s", f->f_path, f->f_names[f->f_index]);
-	fp = fopen(fpath, "r+");
-	f->f_index++;
-	return fp;
-}
-
-FILE *get_file_in_folder(t_folder *f, int index)
-{
-	FILE	*fp;
-	char	fpath[256];
-
-	if (f->f_index >= f->f_size)
-		return NULL;
-	sprintf(fpath, "%s/%s", f->f_path, f->f_names[index]);
-	fp = fopen(fpath, "r+");
-	f->f_index++;
-	return fp;
+	if (path == NULL || visitor == NULL)
+		return (-1);
+	do
+	{
+		directory_fd = open(path, O_RDONLY | O_DIRECTORY
+				| O_CLOEXEC | O_NOFOLLOW);
+	} while (directory_fd == -1 && errno == EINTR);
+	if (directory_fd == -1)
+		return (-1);
+	directory = fdopendir(directory_fd);
+	if (directory == NULL)
+	{
+		(void)close(directory_fd);
+		return (-1);
+	}
+	status = 0;
+	while (1)
+	{
+		errno = 0;
+		entry = readdir(directory);
+		if (entry == NULL)
+		{
+			if (errno != 0)
+				status = -1;
+			break ;
+		}
+		if (!is_dot_entry(entry->d_name)
+			&& visit_entry(directory_fd, entry->d_name, visitor, context) != 0)
+			status = -1;
+	}
+	if (closedir(directory) == -1)
+		status = -1;
+	return (status);
 }
